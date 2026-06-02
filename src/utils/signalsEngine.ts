@@ -134,33 +134,25 @@ const classifyIntent = (q: string): EmergingQuerySignal['intent'] => {
 };
 
 export async function fetchEmergingQueriesSignals(topic: string): Promise<LiveSignalsPackage['emergingQueries']> {
-  const encoded = encodeURIComponent(topic);
-  const proxyUrl = `/api/google-suggest-proxy?q=${encoded}`;
-  
   try {
-    let response;
-    try {
-      response = await fetch(proxyUrl);
-    } catch (proxyErr) {
-      const url = `https://suggestqueries.google.com/complete/search?client=chrome&q=${encoded}`;
-      response = await fetch(url);
-    }
+    const { data, error } = await supabase.functions.invoke('google-suggest-proxy', {
+      body: { query: topic }
+    });
     
-    SOURCE_DIAGNOSTICS.emergingQueries.requestUrl = proxyUrl;
-    SOURCE_DIAGNOSTICS.emergingQueries.httpStatus = response.status;
-    
-    if (!response.ok) {
-      const errorText = await response.text().catch(() => '');
-      SOURCE_DIAGNOSTICS.emergingQueries.errorMessage = `Google Autocomplete API returned HTTP ${response.status}: ${response.statusText}`;
-      SOURCE_DIAGNOSTICS.emergingQueries.responsePreview = errorText.slice(0, 300) + '...';
+    SOURCE_DIAGNOSTICS.emergingQueries.requestUrl = 'supabase/functions/google-suggest-proxy';
+    SOURCE_DIAGNOSTICS.emergingQueries.httpStatus = error ? 'Failed' : 200;
+
+    if (error || !data || data.success === false) {
+      const errMsg = error || data?.error || 'Unknown error';
+      SOURCE_DIAGNOSTICS.emergingQueries.errorMessage = `Google suggest Edge Function failed: ${errMsg}`;
+      SOURCE_DIAGNOSTICS.emergingQueries.responsePreview = 'N/A';
       return { status: 'Unavailable', volumeScore: 0, growthScore: 0, count: 0, items: [] };
     }
     
-    const data = await response.json();
     SOURCE_DIAGNOSTICS.emergingQueries.errorMessage = 'None';
     SOURCE_DIAGNOSTICS.emergingQueries.responsePreview = JSON.stringify(data).slice(0, 300) + '...';
-    
-    const suggestions: string[] = data?.[1] || [];
+
+    const suggestions: string[] = data.queries || [];
     const count = suggestions.length;
     
     const items: EmergingQuerySignal[] = suggestions.map((sug: string, idx: number) => {
@@ -194,22 +186,16 @@ export async function fetchEmergingQueriesSignals(topic: string): Promise<LiveSi
 
 export async function fetchGoogleSuggestSignals(topic: string): Promise<LiveSignalsPackage['googleTrends']> {
   try {
-    const encoded = encodeURIComponent(topic);
-    const proxyUrl = `/api/google-suggest-proxy?q=${encoded}`;
-    let response;
-    try {
-      response = await fetch(proxyUrl);
-    } catch (proxyErr) {
-      const url = `https://suggestqueries.google.com/complete/search?client=chrome&q=${encoded}`;
-      response = await fetch(url);
-    }
+    const { data, error } = await supabase.functions.invoke('google-suggest-proxy', {
+      body: { query: topic }
+    });
     
-    if (!response.ok) {
+    if (error || !data || data.success === false) {
+      console.error('Google suggest Edge Function failed:', error || data?.error);
       return { status: 'Unavailable', searchVolume: 'Low', suggestScore: 0, items: [] };
     }
     
-    const data = await response.json();
-    const suggestions = data?.[1] || [];
+    const suggestions: string[] = data.queries || [];
     
     const items: GoogleSuggestSignal[] = suggestions.map((sug: string, idx: number) => ({
       query: sug,

@@ -384,7 +384,7 @@ export const TrendingTopics: React.FC<TrendingTopicsProps> = ({ onSelectTopic })
                           {sig ? (
                             sig.emergingQueries.status === 'Available' 
                               ? `${sig.emergingQueries.count} queries` 
-                              : '⚠️ Unavailable'
+                              : '⚠️ Search trend data temporarily unavailable'
                           ) : 'Loading...'}
                         </span>
                         {sig && sig.emergingQueries.status === 'Available' && (
@@ -399,7 +399,11 @@ export const TrendingTopics: React.FC<TrendingTopicsProps> = ({ onSelectTopic })
                       <div className="flex flex-col">
                         <span className="text-gray-500 font-semibold uppercase text-[7px] tracking-wider">Search Demand</span>
                         <span className="font-mono text-white font-bold truncate">
-                          {sig ? `${sig.googleTrends.suggestScore}/100 (${sig.googleTrends.searchVolume})` : 'Loading...'}
+                          {sig ? (
+                            sig.googleTrends.status === 'Available'
+                              ? `${sig.googleTrends.suggestScore}/100 (${sig.googleTrends.searchVolume})`
+                              : '⚠️ Search trend data temporarily unavailable'
+                          ) : 'Loading...'}
                         </span>
                         <span className="text-[7px] text-gray-600 uppercase font-black tracking-wide mt-1">Estimated Data</span>
                       </div>
