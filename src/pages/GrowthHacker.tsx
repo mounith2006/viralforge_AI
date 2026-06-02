@@ -78,12 +78,11 @@ export const GrowthHacker: React.FC<GrowthHackerProps> = ({ initialTopic, trendP
     setRetryMessage(null);
 
     const newsKey = import.meta.env.VITE_NEWS_API_KEY || localStorage.getItem('viralforge_news_key') || '';
-    const ytKey = import.meta.env.VITE_YOUTUBE_API_KEY || localStorage.getItem('viralforge_youtube_key') || '';
     const geminiKey = import.meta.env.VITE_GEMINI_API_KEY || localStorage.getItem('viralforge_gemini_key') || '';
 
     try {
       // 1. Scan live signals
-      const signals = await compileLiveSignals(topicToUse, { newsApiKey: newsKey, youtubeApiKey: ytKey });
+      const signals = await compileLiveSignals(topicToUse, { newsApiKey: newsKey });
       
       const newsCount = signals.news.items.length;
       const videosCount = signals.youtube.items.length;

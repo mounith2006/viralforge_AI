@@ -247,106 +247,40 @@ export async function fetchNewsSignals(topic: string, _apiKey: string): Promise<
   }
 }
 
-export async function fetchYouTubeSignals(topic: string, apiKey: string): Promise<LiveSignalsPackage['youtube']> {
-  if (!apiKey || !apiKey.trim()) {
-    SOURCE_DIAGNOSTICS.youtube = {
-      apiKeyPresent: false,
-      requestExecuted: false,
-      httpStatus: 'N/A',
-      responsePreview: 'N/A',
-      errorMessage: 'Video Signal Engine credentials missing. Define VITE_YOUTUBE_API_KEY inside your .env configuration.'
-    };
-    return { status: 'No Key', videosCount: 0, items: [] };
-  }
-  
+export async function fetchYouTubeSignals(topic: string): Promise<LiveSignalsPackage['youtube']> {
   SOURCE_DIAGNOSTICS.youtube.apiKeyPresent = true;
   SOURCE_DIAGNOSTICS.youtube.requestExecuted = true;
   
   try {
-    const encoded = encodeURIComponent(topic);
-    const searchUrl = `https://www.googleapis.com/youtube/v3/search?part=id,snippet&type=video&q=${encoded}&maxResults=5&key=${encodeURIComponent(apiKey)}`;
+    const { data, error } = await supabase.functions.invoke('youtube-proxy', {
+      body: { query: topic }
+    });
     
-    const searchRes = await fetch(searchUrl);
-    SOURCE_DIAGNOSTICS.youtube.httpStatus = searchRes.status;
+    SOURCE_DIAGNOSTICS.youtube.httpStatus = error ? 'Failed' : 200;
     
-    if (!searchRes.ok) {
-      const errorText = await searchRes.text().catch(() => '');
-      let errorParsed = { error: { message: `HTTP ${searchRes.status} ${searchRes.statusText}` } };
-      try {
-        errorParsed = JSON.parse(errorText);
-      } catch (e) {}
-      
-      const errMsg = errorParsed?.error?.message || `HTTP ${searchRes.status} Error`;
-      SOURCE_DIAGNOSTICS.youtube.errorMessage = `Search API failed: ${errMsg}`;
-      SOURCE_DIAGNOSTICS.youtube.responsePreview = errorText.slice(0, 300) + '...';
-      
+    if (error || !data || data.success === false) {
+      const errMsg = error || data?.error || 'Unknown error';
+      SOURCE_DIAGNOSTICS.youtube.errorMessage = `YouTube proxy Edge Function failed: ${errMsg}`;
+      SOURCE_DIAGNOSTICS.youtube.responsePreview = 'N/A';
       return { status: 'Unavailable', videosCount: 0, items: [] };
     }
     
-    const searchData = await searchRes.json();
-    const searchItems = searchData.items || [];
-    
-    if (searchItems.length === 0) {
-      SOURCE_DIAGNOSTICS.youtube.errorMessage = 'None (0 matching videos found)';
-      SOURCE_DIAGNOSTICS.youtube.responsePreview = JSON.stringify(searchData).slice(0, 300) + '...';
-      return { status: 'Available', videosCount: 0, items: [] };
-    }
-    
-    const videoIds = searchItems.map((item: any) => item.id?.videoId).filter(Boolean).join(',');
-    
-    if (!videoIds) {
-      SOURCE_DIAGNOSTICS.youtube.errorMessage = 'None (no video IDs returned in search data)';
-      SOURCE_DIAGNOSTICS.youtube.responsePreview = JSON.stringify(searchData).slice(0, 300) + '...';
-      return { status: 'Available', videosCount: 0, items: [] };
-    }
-    
-    const statsUrl = `https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&id=${videoIds}&key=${encodeURIComponent(apiKey)}`;
-    const statsRes = await fetch(statsUrl);
-    SOURCE_DIAGNOSTICS.youtube.httpStatus = `${searchRes.status} / ${statsRes.status}`;
-    
-    if (!statsRes.ok) {
-      const errorText = await statsRes.text().catch(() => '');
-      SOURCE_DIAGNOSTICS.youtube.errorMessage = `Videos statistics call failed: HTTP ${statsRes.status}`;
-      SOURCE_DIAGNOSTICS.youtube.responsePreview = errorText.slice(0, 300) + '...';
-      
-      const items: YouTubeSignal[] = searchItems.map((item: any) => ({
-        title: item.snippet?.title || '',
-        channelTitle: item.snippet?.channelTitle || 'YouTube Creator',
-        publishedAt: item.snippet?.publishedAt ? new Date(item.snippet.publishedAt).toLocaleDateString() : 'Today',
-        videoId: item.id?.videoId || '',
-        viewCount: 0,
-        likeCount: 0,
-        commentCount: 0
-      }));
-      return {
-        status: 'Available',
-        videosCount: searchData.pageInfo?.totalResults || items.length * 80,
-        items
-      };
-    }
-    
-    const statsData = await statsRes.json();
     SOURCE_DIAGNOSTICS.youtube.errorMessage = 'None';
-    SOURCE_DIAGNOSTICS.youtube.responsePreview = JSON.stringify(statsData).slice(0, 300) + '...';
+    SOURCE_DIAGNOSTICS.youtube.responsePreview = JSON.stringify(data).slice(0, 300) + '...';
     
-    const items: YouTubeSignal[] = (statsData.items || []).map((video: any) => {
-      const stats = video.statistics || {};
-      return {
-        title: video.snippet?.title || '',
-        channelTitle: video.snippet?.channelTitle || 'YouTube Creator',
-        publishedAt: video.snippet?.publishedAt ? new Date(video.snippet.publishedAt).toLocaleDateString() : 'Today',
-        videoId: video.id || '',
-        viewCount: parseInt(stats.viewCount || '0', 10),
-        likeCount: parseInt(stats.likeCount || '0', 10),
-        commentCount: parseInt(stats.commentCount || '0', 10)
-      };
-    });
-    
-    const totalViews = items.reduce((acc, curr) => acc + curr.viewCount, 0);
+    const items: YouTubeSignal[] = (data.videos || []).map((video: any) => ({
+      title: video.title || '',
+      channelTitle: video.channelTitle || 'YouTube Creator',
+      publishedAt: video.publishedAt ? new Date(video.publishedAt).toLocaleDateString() : 'Today',
+      videoId: video.videoId || '',
+      viewCount: video.viewCount || 0,
+      likeCount: video.likeCount || 0,
+      commentCount: video.commentCount || 0
+    }));
     
     return {
       status: 'Available',
-      videosCount: totalViews || searchData.pageInfo?.totalResults || items.length * 80,
+      videosCount: data.totalResults || items.length * 80,
       items
     };
   } catch (err: any) {
@@ -359,16 +293,15 @@ export async function fetchYouTubeSignals(topic: string, apiKey: string): Promis
 
 export async function compileLiveSignals(
   topic: string, 
-  apiKeys?: { newsApiKey?: string; youtubeApiKey?: string }
+  apiKeys?: { newsApiKey?: string }
 ): Promise<LiveSignalsPackage> {
   const newsKey = apiKeys?.newsApiKey || import.meta.env.VITE_NEWS_API_KEY || '';
-  const youtubeKey = apiKeys?.youtubeApiKey || import.meta.env.VITE_YOUTUBE_API_KEY || '';
 
   const [googleTrends, emergingQueries, news, youtube] = await Promise.all([
     fetchGoogleSuggestSignals(topic),
     fetchEmergingQueriesSignals(topic),
     fetchNewsSignals(topic, newsKey),
-    fetchYouTubeSignals(topic, youtubeKey)
+    fetchYouTubeSignals(topic)
   ]);
 
   return {

@@ -142,13 +142,12 @@ export const TrendingTopics: React.FC<TrendingTopicsProps> = ({ onSelectTopic })
   useEffect(() => {
     const loadLiveSignals = async () => {
       const newsKey = import.meta.env.VITE_NEWS_API_KEY || localStorage.getItem('viralforge_news_key') || '';
-      const ytKey = import.meta.env.VITE_YOUTUBE_API_KEY || localStorage.getItem('viralforge_youtube_key') || '';
       
       const newMap: {[title: string]: LiveSignalsPackage} = {};
       
       await Promise.all(MOCK_TOPICS.map(async (t) => {
         try {
-          const signals = await compileLiveSignals(t.title, { newsApiKey: newsKey, youtubeApiKey: ytKey });
+          const signals = await compileLiveSignals(t.title, { newsApiKey: newsKey });
           newMap[t.title] = signals;
         } catch (e) {
           console.error(e);
@@ -421,7 +420,7 @@ export const TrendingTopics: React.FC<TrendingTopicsProps> = ({ onSelectTopic })
                       <div className="flex flex-col border-t border-white/5 pt-1 mt-1">
                         <span className="text-gray-500 font-semibold uppercase text-[7px] tracking-wider">Video Signal Engine</span>
                         <span className="font-mono text-white font-bold truncate mt-0.5">
-                          {sig ? (sig.youtube.status === 'Available' ? `${sig.youtube.videosCount.toLocaleString()} views` : sig.youtube.status === 'No Key' ? '🔑 Key Required' : '⚠️ Unavailable') : 'Loading...'}
+                          {sig ? (sig.youtube.status === 'Available' ? `${sig.youtube.videosCount.toLocaleString()} views` : '⚠️ Video trend data temporarily unavailable') : 'Loading...'}
                         </span>
                         <span className="text-[7px] text-gray-600 uppercase font-black tracking-wide mt-1">Live Data</span>
                       </div>
