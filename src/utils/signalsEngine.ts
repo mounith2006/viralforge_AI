@@ -1,3 +1,5 @@
+import { supabase } from '../lib/supabase';
+
 export interface EmergingQueriesDiagnosticInfo {
   requestUrl: string;
   httpStatus: number | string;
@@ -229,22 +231,14 @@ export async function fetchGoogleSuggestSignals(topic: string): Promise<LiveSign
   }
 }
 
-export async function fetchNewsSignals(topic: string, apiKey: string): Promise<LiveSignalsPackage['news']> {
-  if (!apiKey || !apiKey.trim()) {
-    return { status: 'No Key', mentionsCount: 0, items: [] };
-  }
-  
+export async function fetchNewsSignals(topic: string, _apiKey: string): Promise<LiveSignalsPackage['news']> {
   try {
-    const encoded = encodeURIComponent(topic);
-    const url = `https://newsapi.org/v2/everything?q=${encoded}&sortBy=popularity&pageSize=5&apiKey=${encodeURIComponent(apiKey)}`;
+    const { data, error } = await supabase.functions.invoke('news-proxy', {
+      body: { query: topic }
+    });
     
-    const response = await fetch(url);
-    if (!response.ok) {
-      return { status: 'Unavailable', mentionsCount: 0, items: [] };
-    }
-    
-    const data = await response.json();
-    if (data.status === 'error') {
+    if (error || !data || data.success === false) {
+      console.error('NewsAPI edge function invocation error:', error || data?.error);
       return { status: 'Unavailable', mentionsCount: 0, items: [] };
     }
     
@@ -258,11 +252,11 @@ export async function fetchNewsSignals(topic: string, apiKey: string): Promise<L
     
     return {
       status: 'Available',
-      mentionsCount: data.totalResults || items.length,
+      mentionsCount: data.articleCount || items.length,
       items
     };
   } catch (err) {
-    console.error('NewsAPI signal fetch error:', err);
+    console.error('NewsAPI edge function proxy signal fetch error:', err);
     return { status: 'Unavailable', mentionsCount: 0, items: [] };
   }
 }

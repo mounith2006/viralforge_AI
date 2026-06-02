@@ -408,7 +408,7 @@ export const TrendingTopics: React.FC<TrendingTopicsProps> = ({ onSelectTopic })
                       <div className="flex flex-col border-t border-white/5 pt-1 mt-1">
                         <span className="text-gray-500 font-semibold uppercase text-[7px] tracking-wider">News Signal Engine</span>
                         <span className="font-mono text-white font-bold truncate mt-0.5">
-                          {sig ? (sig.news.status === 'Available' ? `${sig.news.mentionsCount} articles` : sig.news.status === 'No Key' ? '🔑 Key Required' : '⚠️ Unavailable') : 'Loading...'}
+                          {sig ? (sig.news.status === 'Available' ? `${sig.news.mentionsCount} articles` : sig.news.status === 'No Key' ? '🔑 Key Required' : '⚠️ News data temporarily unavailable') : 'Loading...'}
                         </span>
                         <span className="text-[7px] text-gray-600 uppercase font-black tracking-wide mt-1">Live Data</span>
                       </div>
